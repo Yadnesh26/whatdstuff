@@ -81,6 +81,13 @@ moved between a 130-call step and a 275-call one, which is the signature of a
 scene that is fill-rate bound on the post chain (GTAO + bloom + DoF at 1280x800)
 rather than draw-call bound. Check that ratio before spending a second
 instancing pass — past that point only fragment cost matters.
+ADDITIVE GLOW INSTANCES [VALIDATED — starlink (2026-10-17)]: per-instance
+ALPHA is not available on InstancedMesh, but for `AdditiveBlending` glow
+(ripples, wavefronts, beams) per-instance COLOUR is mathematically the same
+thing — the blend adds `color * opacity`, so scale the instance colour by the
+fade and keep material opacity at 1. 72 ripple rings + 6 crests went from 78
+meshes to 2 draws (305 -> 153 calls on that step) with a pixel-identical
+capture. Not valid for normal-blended transparency.
 CAUTION on `geometry.boltCircle()`: it emits one Mesh per bolt, so it is the
 wrong tool in a scene near the ceiling. It is used by ~15 explainers, so do not
 convert it to an InstancedMesh in the middle of a single explainer's pass —
@@ -142,6 +149,15 @@ Nothing real has a sharp edge; bevels catching light are the single biggest
   surface whose BRIGHT FACE fills a macro frame (case band, flat spiral), not
   merely a ring that is on-screen at macro distance — a slim ring seen edge-on
   is safe. Still re-run the scan; it is cheap.
+  FAILURE (2026-10-20, llm rack ears + handles): `anisoSteel(color, PI/2)` on
+  two slim flat rack ears (0.13 × 0.64 beveled boxes) and their tube handles
+  took a scene sitting at 0 clipped px to 145-355 px on EVERY step that shows
+  the node's front, even the wide ones. Ears alone (handles reverted) still
+  clipped 355. So "slim" is not enough. A FLAT face square-on to the stage's
+  key light catches the stretched highlight at the same angle on every step;
+  the dslr bezel survived because its ring is curved and mostly seen edge-on.
+  Reverted to plain `brushedSteel`. Before applying to a flat part, check
+  whether it faces the key light.
 - **Clearcoat** [VALIDATED]: already in `materials.paintedMetal` (clearcoat 1,
   clearcoatRoughness 0.14). Use for painted housings, glossy plastic, lacquer.
 - **Matte polymer** [VALIDATED — semi-auto-pistol (2026-07-18)]:
@@ -162,6 +178,8 @@ Nothing real has a sharp edge; bevels catching light are the single biggest
   0.08 -> 0.22 so the map has something to modulate. Zero change in clipped px.
   A rear screen that has never been thumbed is one of the loudest
   born-in-a-computer tells on any consumer product.
+  CONFIRMED a fourth time (2026-10-20, llm: cover glass over a server's front
+  status display, the website recipe verbatim) at 0 clipped px.
   CONFIRMED a third time (2026-08-27, website: laptop lid/palm rest, trackpad,
   and screen cover glass) — still zero change in clipped px, and the cheapest
   credibility win in that whole pass. Two notes. (a) On a bare aluminium shell
@@ -240,6 +258,19 @@ the existing `brushedMap`/`grimeMap` style):
   around fasteners). Uniform noise reads as dirt; located wear reads as use.
 - Keep it at 10–20% visibility. If a screenshot round says "looks dirty",
   halve it.
+
+**Located wear on flat ground** [VALIDATED — tesla-roadster-air-thrusters
+(2026-10-18)]: rubber laid down along the two wheel tracks of a runway texture
+(soft vertical gradients, ~0.16-0.2 alpha, three slightly offset passes) plus two
+faint radial scuffs where a car keeps touching down on a pad. Colour map only,
+same lesson as the concrete below. Zero clipped-px change. Reads as "used"
+without reading as dirty.
+**Ground fog/smoke on a floor: lay it FLAT** [VALIDATED — same, 2026-10-18]:
+camera-facing sprites whose scale exceeds twice their height above the floor
+slice into the ground plane and render as hard horizontal bands with stepped
+edges (reviewer-flagged on the hero frame). Horizontal planes with the same
+soft radial texture, random Y rotation, sitting 5-15 cm above the floor, read as
+pooled fog and can never intersect it.
 
 **Architectural concrete** [VALIDATED — nuclear-power-plant (2026-09-12)]:
 `textures.concreteAlbedoMap()`. A power-station scene is mostly two enormous
@@ -378,6 +409,26 @@ edges).
   (0.0238 -> 0.0003 after the fix). Rule of thumb: every rise/fall window driven
   off the lap parameter must OPEN and CLOSE inside [0,1] — check the last index
   of any `i`-staggered window, since that is the one that overruns.
+  CONFIRMED again (starlink, 2026-10-17) and it caught two bugs pose-diffing
+  could not: (1) a 1,178-px wrap delta on a step whose every pose value matched
+  to 1e-5 — the cause was Z-FIGHTING, wing stiffener rails whose top face sat
+  exactly flush with the cell face, flipping with a ~1e-7 rad tilt (rails made
+  proud of the face: 0.0987 -> 0.0035); (2) per-instance highlight colours keyed
+  by instance index, which jump when the field shifts one slot at the wrap —
+  gate the tint by the same fade window as the overlay it belongs to. Add a
+  third grab — seek away to 0.5 and back to ~0 — to tell drift/hysteresis from
+  a true wrap seam; and print a bbox of differing pixels, which localised both.
+  A seam that IS the content (an instant electronic beam handoff) will read
+  large here by design — report it, don't "fix" it.
+- **Non-integer multiples INSIDE a periodic argument seam too**
+  [found — tesla-roadster-air-thrusters (2026-10-18)]: `sin(w * 1.3)` or
+  `cos(w * 0.7)` with `w = TAU * (phase * k)` breaks the loop even when `phase`
+  advances whole cycles, and so does `phase * 0.5` feeding a puff/drift clock.
+  The wrap pixel-diff caught four steps at 2-9/255 that pose-hash sampling
+  missed. Use whole multiples (`w * 2`, `w * 3`). When judging the probe, compare
+  the wrap delta against the SAME-span motion delta mid-lap (seek 0.4995 vs
+  0.5005): equal means motion, larger means a seam. Fast streak/particle steps
+  legitimately read 0.3-0.8 on the wrap.
 - **Camera moves with intent**: push in by dollying the camera, never by
   animating FOV; track parallel to a flow being explained (fluid path, sliding
   piston) so the viewer reads the spatial route; put the point of interest on a

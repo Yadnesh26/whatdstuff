@@ -52,6 +52,10 @@ const OVERRIDES = {
   // this explainer is about: eight ARM decoders lit at once beside the x86
   // ribbon finding its boundaries one by one, spanning the card.
   'risc-vs-cisc': { step: 5, frac: 0.3 },
+  // step 1 is a low dark server box under two chat bubbles — the bubbles
+  // own the card. Step 2 at 60% is the explainer's idea in one frame: the
+  // open node with all 80 weight sheets risen over its 8 GPUs.
+  llm: { step: 2, frac: 0.6 },
   // step 1 is a sealed grey console in the right third — a featureless box on
   // a panel-less card. Step 4's meaning space (clusters + king/queen arrows)
   // is the explainer's image and stays inside the card.
@@ -64,6 +68,10 @@ const OVERRIDES = {
   // on a card. Step 7 has the whole idea in one frame: smoke over and under
   // the car, warm/blue wings, and the three downforce arrows.
   'race-car-downforce': { step: 7, frac: 0.3 },
+  // step 1 is a thin white stick on a pale slab in the right third — dead
+  // space on a card. Step 3 at 30% is the explainer's idea in one frame: the
+  // cutaway tip broadcasting rings into the lit touch grid.
+  'apple-pencil': { step: 3, frac: 0.3 },
   // step 1 is a lone red car in the right third with empty road to its left.
   // Step 3 at 30% (second detection sweep, lines fully drawn) is the idea in
   // one frame: the car under its camera's view cone, edge points and fitted
