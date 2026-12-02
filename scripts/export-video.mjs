@@ -366,6 +366,7 @@ await page.addStyleTag({
   content: `
     .player-hero, .steps, .rail, .back-link, .scroll-hint { display: none !important; }
     body { overflow: hidden; }
+    .export-hide { display: none !important; }
   `,
 });
 
@@ -667,14 +668,20 @@ for (const [si, shot] of shots.entries()) {
   // the CSS2DObject's `.visible` directly (not a DOM style) so it survives
   // every subsequent composer.render() call this shot — CSS2DRenderer
   // re-derives element display from `.visible` every frame. Shots that omit
-  // `labels` are untouched (whatever's currently showing carries over),
-  // preserving old video.js files with no opinion on this.
-  if (shot.labels !== undefined) {
-    await page.evaluate((wanted) => {
+  // `labels` show whatever the step itself shows (a previous shot's hide is
+  // lifted), preserving old video.js files with no opinion on this.
+  const narrowLabels = () => page.evaluate((wanted) => {
       const stage = window.__hiw.stage;
       const want = new Set(wanted);
       stage.scene.traverse((o) => {
         if (!o.isCSS2DObject || !o.element) return;
+        // `.visible` alone does not hold: a model whose loop re-applies its
+        // callout set every tick (360-camera's pose function does) re-shows
+        // it before the next render. The class is hide-only, so it can never
+        // resurrect a label, and the !important rule beats CSS2DRenderer's
+        // inline display.
+        const name = o.element.querySelector('.callout-text')?.textContent ?? '';
+        o.element.classList.toggle('export-hide', !want.has(name));
         // Only narrow within whatever the step's onEnter already turned on —
         // never resurrect a label from a DIFFERENT callout set. Explainers
         // that reuse a name across sets (e.g. a mic capsule and a speaker
@@ -686,6 +693,12 @@ for (const [si, shot] of shots.entries()) {
         o.visible = want.has(tx ? tx.textContent : '');
       });
     }, shot.labels);
+  if (shot.labels !== undefined) await narrowLabels();
+  else {
+    // no opinion this shot: drop any hide a previous shot left behind
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('.export-hide')) el.classList.remove('export-hide');
+    });
   }
 
   // --- auto-framing --------------------------------------------------------

@@ -110,6 +110,15 @@ export function resolvePreset(name, format, viewport) {
 // The break test runs BEFORE the word is added. Checking after allows a group
 // to overshoot maxChars by a whole word, which at 84px Arial Black is enough to
 // exceed the frame and trigger the auto-wrap this is all here to prevent.
+//
+// maxChars was measured on mixed-case text, and an Arial Black capital is ~1.35
+// lowercase widths: an all-caps word ("EVERYTHING around", 360-camera) passed
+// at 17 chars and measured 964px. Capitals count at their real width here.
+// The same holds, more mildly, for the widest lowercase letters: "becomes the
+// number" (digital-thermometer) is 18 chars with two m's and measured 966px.
+const width = (t) =>
+  t.length + 0.35 * (t.match(/[A-Z]/g)?.length ?? 0) + 0.3 * (t.match(/[mw]/g)?.length ?? 0);
+
 export function groupWords(words, { maxWords, maxChars }) {
   const groups = [];
   let grp = [];
@@ -118,7 +127,7 @@ export function groupWords(words, { maxWords, maxChars }) {
     grp = [];
   };
   for (const w of words) {
-    const prospective = grp.reduce((n, x) => n + x.t.length + 1, -1) + w.t.length + 1;
+    const prospective = grp.reduce((n, x) => n + width(x.t) + 1, -1) + width(w.t) + 1;
     if (grp.length && (grp.length >= maxWords || prospective > maxChars)) flush();
     grp.push(w);
     const hard = /[.?!]["')\]]?$/.test(w.t); // sentence end -> always break

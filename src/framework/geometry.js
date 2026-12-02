@@ -500,3 +500,28 @@ export function boltCircle(count, circleR, boltR, material, boltH = 0.03) {
   }
   return g;
 }
+
+// Hex nut / hex-headed fitting with chamfered top and bottom edges, along +Y,
+// centred on the origin. A plain 6-sided CylinderGeometry has razor edges and
+// smooth-shaded flats (it reads as a pencil, not a nut); this is a 6-segment
+// lathe of a chamfered profile, de-indexed so every flat shades flat and the
+// chamfer ring catches its own highlight. `across` is the across-corners
+// radius, `chamfer` a fraction of height (0.18 ≈ a real 30° nut chamfer).
+// [validated — instant-geyser polish (2026-11-05), brass valve + nipples]
+export function hexNut(across, height, material, chamfer = 0.18) {
+  const h = height / 2;
+  const c = height * chamfer;
+  const pts = [
+    [0, -h],
+    [across * 0.82, -h],
+    [across, -h + c],
+    [across, h - c],
+    [across * 0.82, h],
+    [0, h],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const geo = new THREE.LatheGeometry(pts, 6, Math.PI / 6).toNonIndexed();
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = true;
+  return mesh;
+}

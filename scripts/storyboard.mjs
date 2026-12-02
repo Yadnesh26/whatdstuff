@@ -74,7 +74,8 @@ await page.waitForFunction(() => window.__hiw?.stepRuntimes?.length > 0, null, {
 await page.waitForTimeout(2500);
 await page.addStyleTag({
   content: `.player-hero, .steps, .rail, .back-link, .scroll-hint { display: none !important; }
-            body { overflow: hidden; }`,
+            body { overflow: hidden; }
+            .export-hide { display: none !important; }`,
 });
 
 const cards = [];
@@ -84,11 +85,19 @@ for (const [si, shot] of shots.entries()) {
     await page.evaluate((wanted) => {
       const want = new Set(wanted);
       window.__hiw.stage.scene.traverse((o) => {
-        if (!o.isCSS2DObject || !o.element || !o.visible) return;
+        if (!o.isCSS2DObject || !o.element) return;
         const tx = o.element.querySelector('.callout-text');
+        // same hide-only class the exporter uses (survives a model that
+        // re-applies its callout set every tick)
+        o.element.classList.toggle('export-hide', !want.has(tx ? tx.textContent : ''));
+        if (!o.visible) return;
         o.visible = want.has(tx ? tx.textContent : '');
       });
     }, shot.labels);
+  } else {
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('.export-hide')) el.classList.remove('export-hide');
+    });
   }
   const measured = await page.evaluate(
     ({ shot, autoFrame, baseFill, baseBias }) => {

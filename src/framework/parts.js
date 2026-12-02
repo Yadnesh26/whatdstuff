@@ -9,6 +9,7 @@ import {
   grimeMap,
   heatBlueMap,
   woodGrainMap,
+  smudgeMap,
 } from './textures.js';
 import { enhance } from './surface.js';
 
@@ -83,6 +84,20 @@ export const materials = {
       }),
       fx,
     ),
+  // glossy moulded appliance plastic (ABS covers: geysers, kettles, remotes)
+  // with fingerprints in the COAT — the polish-explainer rung-2 smudge recipe
+  // as a preset. Not for shells that ghost/fade on reveal: clearcoat renders
+  // at full strength regardless of opacity (swap-section those instead).
+  // [validated — instant-geyser polish (2026-11-05): 0-3 clipped px]
+  glossPolymer: (color = 0xf1f0eb) =>
+    new THREE.MeshPhysicalMaterial({
+      color,
+      metalness: 0,
+      roughness: 0.36,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.25,
+      clearcoatRoughnessMap: smudgeMap(),
+    }),
   rubber: (color = 0x1c1e22) =>
     new THREE.MeshPhysicalMaterial({ color, metalness: 0, roughness: 0.95 }),
   // matte moulded polymer — tool/appliance/firearm housings. Distinct from

@@ -2,6 +2,7 @@
 //
 //   node scripts/make-narration.mjs <explainer-id> [--format long|short] [--voice <id>]
 //     [--speed 0.9] [--keep-dashes] [--no-trim-pauses] [--max-pause 0.3] [--target-pause 0.15]
+//     [--engine sapi|fish] [--model <fish model>]
 //
 // SEAMLESS SINGLE-TAKE (ElevenLabs): all of a format's narration lines are
 // concatenated into ONE script and synthesized in a SINGLE call to the
@@ -17,6 +18,26 @@
 // FALLBACK (no ELEVENLABS_API_KEY, or the timestamps call fails): Microsoft
 // Edge neural TTS, one file per shot (renders/<id>/audio/<format>-shot-NN.mp3)
 // — the older per-shot path, still fully supported by the exporter.
+//
+// OFFLINE (--engine sapi, opt-in): the Windows built-in voices via
+// scripts/sapi-tts.ps1. Also ONE continuous take, and SAPI reports where each
+// word starts, so it writes the same full.mp3 / timings.json / words.json as
+// the ElevenLabs path and the voice-matched caption rail still works. Robotic
+// next to the channel voice: for previews and outages, not for posting.
+// --voice is a SAPI voice name here (default "Microsoft David Desktop").
+//
+// FISH AUDIO (--engine fish, opt-in): Fish's native SSE route
+// /v1/tts/stream/with-timestamp, one call for the whole script. Its word
+// segments are re-mapped onto the script's characters (fishAlignment), so the
+// single-take path above runs unchanged, pause trimming and caption words
+// included. Not the ElevenLabs-compatible layer: its /with-timestamps
+// alignment collapsed on a full script (a 63.7 s take came back timed as
+// 14.3 s, first words all at 0.32 s), apparently losing Fish's per-chunk
+// offsets. Key from FISH_API_KEY
+// (or FISHAPI) in .env. Model defaults to the free developer tier
+// "s2.1-pro-free" (--model to change; paid tiers need API credit, which Fish
+// bills separately from platform credit). --voice is a Fish voice id
+// (default "default", the model's own voice).
 //
 // PAUSE TRIMMING (single-take path only, default ON): ElevenLabs' own silence
 // at periods/commas is a delivery characteristic of the model, not something
@@ -63,7 +84,9 @@ const shots = editorial?.[format]?.shots ?? [];
 const outDir = resolve('renders', id, 'audio');
 mkdirSync(outDir, { recursive: true });
 
-const key = process.env.ELEVENLABS_API_KEY;
+const engine = opt('engine', null);
+const FISH = engine === 'fish';
+const key = FISH ? process.env.FISH_API_KEY || process.env.FISHAPI : process.env.ELEVENLABS_API_KEY;
 // Precedence: --voice flag > VOICE_ID in .env (the channel voice) > "Adam".
 // Without the .env fallback the channel voice had to be re-typed on every call
 // and any run that forgot it silently reverted to the stock default.
@@ -220,6 +243,86 @@ function trimPauses(audioBuffer, words, timings, { maxPause, targetPause }) {
   return { audio: trimmedAudio, words: shiftedWords, timings: shiftedTimings, cutCount: cuts.length };
 }
 
+const PROVIDER = FISH
+  ? { name: 'Fish Audio', voice: args.includes('--voice') ? voice : 'default', model: opt('model', 's2.1-pro-free') }
+  : { name: 'ElevenLabs', voice, model: MODEL };
+
+// Fish streams SSE events: an audio chunk each, plus a CUMULATIVE alignment
+// snapshot per text chunk (replace, never append) whose segment times are
+// relative to that chunk; chunk_audio_offset_sec makes them absolute.
+async function fishSingleTake(fullText) {
+  const body = { text: fullText, format: 'mp3', mp3_bitrate: 128, prosody: { speed }, latency: 'normal' };
+  if (PROVIDER.voice !== 'default') body.reference_id = PROVIDER.voice;
+  const res = await fetch('https://api.fish.audio/v1/tts/stream/with-timestamp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', model: PROVIDER.model },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Fish Audio ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const audio = [];
+  const snaps = new Map();
+  const dec = new TextDecoder();
+  let buf = '';
+  const take = (line) => {
+    if (!line.startsWith('data:')) return;
+    const json = line.slice(5).trim();
+    if (!json || json === '[DONE]') return;
+    const ev = JSON.parse(json);
+    if (ev.audio_base64) audio.push(Buffer.from(ev.audio_base64, 'base64'));
+    if (ev.alignment) snaps.set(ev.chunk_seq, { ...ev.alignment, offset: ev.chunk_audio_offset_sec ?? 0 });
+  };
+  for await (const part of res.body) {
+    buf += dec.decode(part, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      take(buf.slice(0, nl).trim());
+      buf = buf.slice(nl + 1);
+    }
+  }
+  take(buf.trim());
+  const segs = [...snaps.keys()]
+    .sort((a, b) => a - b)
+    .flatMap((k) => snaps.get(k).segments.map((g) => ({ text: g.text, s: g.start + snaps.get(k).offset, e: g.end + snaps.get(k).offset })));
+  if (!segs.length) throw new Error('Fish Audio returned no alignment');
+  return { audio: Buffer.concat(audio), ...fishAlignment(fullText, segs) };
+}
+
+// Spread each segment's window over its letters, then walk the script's
+// letters in step with them (punctuation and spaces carry no letters, so they
+// cannot desync the walk). Non-letters inherit the previous letter's end. If
+// Fish's text normalisation changed the letter count, fall back to mapping
+// proportionally rather than failing the take.
+function fishAlignment(fullText, segs) {
+  const isLetter = (c) => /[\p{L}\p{N}]/u.test(c);
+  const timed = [];
+  for (const g of segs) {
+    const L = [...g.text].filter(isLetter);
+    L.forEach((_, j) => timed.push({ s: g.s + ((g.e - g.s) * j) / L.length, e: g.s + ((g.e - g.s) * (j + 1)) / L.length }));
+  }
+  const chars = Array.from(fullText);
+  const letterCount = chars.filter(isLetter).length;
+  if (letterCount !== timed.length) {
+    console.warn(`fish alignment: ${timed.length} timed letters vs ${letterCount} in the script, mapping proportionally`);
+  }
+  const at = (k) => timed[letterCount === timed.length ? k : Math.round((k * (timed.length - 1)) / Math.max(1, letterCount - 1))];
+  const starts = [];
+  const ends = [];
+  let k = 0;
+  let last = 0;
+  for (const c of chars) {
+    if (isLetter(c)) {
+      const t = at(k++);
+      starts.push(t.s);
+      ends.push(t.e);
+      last = t.e;
+    } else {
+      starts.push(last);
+      ends.push(last);
+    }
+  }
+  return { chars, starts, ends };
+}
+
 async function elevenlabsSingleTake(fullText) {
   const res = await fetch(
     `https://api.elevenlabs.io/v1/text-to-speech/${voice}/with-timestamps?output_format=mp3_44100_128`,
@@ -263,9 +366,94 @@ async function edgeTtsPerShot() {
   console.log(`${narrated.length} per-shot segments (Edge fallback) -> ${outDir}`);
 }
 
+// SAPI only reports where each word STARTS, so a word ends where the next one
+// begins. That leaves no measurable gaps, which is why pause trimming does not
+// apply to this engine (SAPI's own pauses are short anyway).
+function sapiSingleTake() {
+  let full = '';
+  const spans = [];
+  narrated.forEach(({ i, text }, k) => {
+    const startChar = full.length;
+    full += text;
+    spans.push({ i, startChar, endChar: full.length - 1 });
+    if (k < narrated.length - 1) full += ' ';
+  });
+  const sapiVoice = args.includes('--voice') ? voice : 'Microsoft David Desktop';
+  const rate = Math.max(-10, Math.min(10, Math.round((speed - 1) * 10)));
+  console.log(`engine: Windows SAPI single-take (${full.length} chars, ${sapiVoice}, rate ${rate})`);
+
+  const txt = join(outDir, `.sapi-${format}.txt`);
+  const wav = join(outDir, `.sapi-${format}.wav`);
+  writeFileSync(txt, full, 'utf8');
+  const r = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', resolve('scripts/sapi-tts.ps1'),
+      '-TextFile', txt, '-WavFile', wav, '-Rate', String(rate), '-Voice', sapiVoice],
+    { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+  );
+  if (r.status !== 0) throw new Error(`sapi-tts.ps1 failed:\n${(r.stderr || r.stdout).slice(-1500)}`);
+  const events = JSON.parse(r.stdout.trim()).sort((a, b) => a.p - b.p);
+
+  // take length from the WAV header: byte rate at offset 28, then the data chunk
+  const wavBuf = readFileSync(wav);
+  const byteRate = wavBuf.readUInt32LE(28);
+  let off = 12;
+  let dataBytes = 0;
+  while (off + 8 <= wavBuf.length) {
+    const idTag = wavBuf.toString('ascii', off, off + 4);
+    const size = wavBuf.readUInt32LE(off + 4);
+    if (idTag === 'data') {
+      dataBytes = Math.min(size, wavBuf.length - off - 8);
+      break;
+    }
+    off += 8 + size + (size % 2);
+  }
+  const total = dataBytes / byteRate;
+  const lastStart = events.length ? events[events.length - 1].ms / 1000 : 0;
+  if (lastStart > total) {
+    throw new Error(`SAPI word times run past the audio (${lastStart.toFixed(1)}s > ${total.toFixed(1)}s) — wave format mismatch in sapi-tts.ps1`);
+  }
+
+  // one word per whitespace token of the script (punctuation stays attached,
+  // matching the ElevenLabs rail), stamped with the first SAPI event inside it;
+  // a token SAPI never reported takes its predecessor's start
+  const tokens = [...full.matchAll(/\S+/g)].map((m) => ({ t: m[0], a: m.index, b: m.index + m[0].length }));
+  let ev = 0;
+  let prev = 0;
+  for (const tok of tokens) {
+    while (ev < events.length && events[ev].p < tok.a) ev++;
+    tok.s = ev < events.length && events[ev].p < tok.b ? events[ev].ms / 1000 : prev;
+    prev = tok.s;
+  }
+  const words = tokens.map((tok, k) => ({
+    t: tok.t,
+    s: Number(tok.s.toFixed(3)),
+    e: Number((k + 1 < tokens.length ? Math.max(tok.s, tokens[k + 1].s) : total).toFixed(3)),
+  }));
+  const wordAt = (ch) => tokens.findIndex((tok) => ch >= tok.a && ch < tok.b);
+  const timings = {};
+  for (const { i, startChar, endChar } of spans) {
+    timings[i] = { start: words[wordAt(startChar)].s, end: words[wordAt(endChar)].e };
+  }
+
+  for (const { i } of narrated) {
+    rmSync(join(outDir, `${format}-shot-${String(i).padStart(2, '0')}.mp3`), { force: true });
+  }
+  const mp3 = join(outDir, `${format}-full.mp3`);
+  const enc = spawnSync(ffmpeg, ['-y', '-i', wav, '-codec:a', 'libmp3lame', '-b:a', '128k', mp3]);
+  if (enc.status !== 0) throw new Error(`sapi mp3 encode failed:\n${enc.stderr?.toString().slice(-1500)}`);
+  rmSync(txt, { force: true });
+  rmSync(wav, { force: true });
+  writeFileSync(join(outDir, `${format}-timings.json`), JSON.stringify(timings, null, 2));
+  writeFileSync(join(outDir, `${format}-words.json`), JSON.stringify(words));
+  console.log(`single take: ${format}-full.mp3 (${total.toFixed(1)}s) + ${format}-timings.json (${spans.length} shots) + ${format}-words.json (${words.length} words, ${events.length} SAPI word events)`);
+}
+
 // Try the seamless single-take path first; fall back to per-shot on any error
 // (missing key, endpoint failure) so an export never blocks on audio.
-if (key) {
+if (engine === 'sapi') {
+  sapiSingleTake();
+} else if (key) {
   try {
     // one continuous script; track each shot's inclusive char span in it
     const SEP = ' ';
@@ -278,8 +466,8 @@ if (key) {
       if (k < narrated.length - 1) full += SEP;
     });
 
-    console.log(`engine: ElevenLabs single-take (${full.length} chars, one call, speed ${speed})`);
-    const { audio, chars, starts, ends } = await elevenlabsSingleTake(full);
+    console.log(`engine: ${PROVIDER.name} single-take (${full.length} chars, one call, ${PROVIDER.model}, voice ${PROVIDER.voice}, speed ${speed})`);
+    const { audio, chars, starts, ends } = await (FISH ? fishSingleTake(full) : elevenlabsSingleTake(full));
 
     // clear any stale per-shot files from an older run so the exporter doesn't
     // mix layouts
@@ -315,9 +503,17 @@ if (key) {
     const total = Math.max(...Object.values(finalTimings).map((t) => t.end));
     console.log(`single take: ${format}-full.mp3 (${total.toFixed(1)}s)${trimNote} + ${format}-timings.json (${spans.length} shots) + ${format}-words.json (${words.length} words)`);
   } catch (err) {
+    // an explicitly chosen engine fails loudly instead of quietly swapping voices
+    if (FISH) {
+      console.error(`single-take failed (${err.message})`);
+      process.exit(1);
+    }
     console.error(`single-take failed (${err.message}) — falling back to Edge per-shot`);
     await edgeTtsPerShot();
   }
+} else if (FISH) {
+  console.error('--engine fish needs FISH_API_KEY (or FISHAPI) in .env');
+  process.exit(1);
 } else {
   console.log('engine: Edge neural TTS (no ELEVENLABS_API_KEY) — per-shot fallback');
   await edgeTtsPerShot();

@@ -125,11 +125,13 @@ In all steps the CAMERA provides the focus; the machine just keeps running.
 
 - Toolkit imports:
   `import { materials, rod, box, disc, arrow, studioPlinth, chargeQueue } from '../../framework/parts.js';`
-  `import { beveledBox, lathe, finStack, tubeAlong, boltCircle, bladeRing, gear, chainPath } from '../../framework/geometry.js';`
+  `import { beveledBox, lathe, finStack, tubeAlong, boltCircle, bladeRing, gear, chainPath, hexNut } from '../../framework/geometry.js';`
+  (`hexNut(across, h, mat)` = chamfered, flat-shaded nut — never a raw 6-sided cylinder)
   `import { clamp01, smooth, win, profileTable, TAU } from '../../framework/motion.js';`
   `import { calloutSets } from '../../framework/callouts.js';`
 - **Materials**: v2 physical presets — `aluminum`, `brushedSteel`, `anisoSteel`,
-  `chrome`, `paintedMetal`, `polymer`, `rubber`, `wood`, `grimyAluminum`,
+  `chrome`, `paintedMetal`, `polymer`, `glossPolymer` (glossy ABS appliance
+  cover, fingerprints in the coat), `rubber`, `wood`, `grimyAluminum`,
   `heatBluedSteel('u'|'v')`, `opticalGlass`.
   `opticalGlass({color, thickness, ior, coating})` is REAL refractive glass
   (transmission + AR-coating iridescence) for anything you look THROUGH — lens
@@ -143,6 +145,12 @@ In all steps the CAMERA provides the focus; the machine just keeps running.
   presets read near-chrome on large/curved surfaces; override `.roughness`
   upward (blades 0.85, casings 0.7). Extruded geometry (gears) has ad-hoc
   UVs — use map-free materials there or the maps sample garbage texels.
+  EXCEPTION, and it is useful: an extrude's CAP faces carry the shape's own
+  (x, y) as UVs, so a map laid out in shape coordinates lands exactly.
+  `textures.panelFinishMaps({ key, bounds, panels })` does this for moulded
+  bodies (stock, pistol frame, tool handle): stippled grip panels + a faint
+  speckle, as `{ map, normalMap }` (side walls clamp to a plain edge). Never
+  share that material with a box or lathe part — give those their own.
 - **Never leave a concave metal interior visible** (DoubleSide casing seen
   from inside = curved mirror = blowout). Solid casings are FrontSide + a
   dark rough liner inside (see jet-engine).

@@ -39,6 +39,108 @@ const OUT = 'public/plates';
 // later step frames better WITHOUT changing the in-app camera, pin it here —
 // otherwise a plain `make-plates.mjs` run silently reverts the fix.
 const OVERRIDES = {
+  // step 1 is a medium shot of the blade + hand with an empty left (and the
+  // timing HUD, hidden via data-plate-hide). Step 8 is the whole saw with the
+  // hand on the board, the complete machine in one frame.
+  'table-saw-safety-brake': { step: 8, frac: 0.3 },
+  // step 1 is the toll lane in the right two thirds with an empty left and the
+  // gantry cut at the edge. Step 4 at 60% (the reader's blue wave down onto the
+  // windshield, the tag's amber reply rings climbing back, bit grid filling) is
+  // the explainer's surprise — the sticker is a mirror — in one frame.
+  fastag: { step: 4, frac: 0.6 },
+  // step 1 is a small grey box in the right half with an empty left. Step 6
+  // (lid off: registers mid-round, the running result, the two-block message)
+  // is the algorithm itself on real numbers, and fills the card.
+  hashing: { step: 6, frac: 0.6 },
+  // step 1 is the street diorama in the right third with an empty left. Step 6
+  // at 60% (pink traced ray from puddle to sign, the neon back in the water,
+  // the pixel grid lit) spans the card and is the explainer in one frame.
+  'gta-6-ray-traced-reflections': { step: 6, frac: 0.6 },
+  // step 1 is a long, thin rifle in the right third with an empty left. Step 4
+  // (the scope cut open, light rays flipping the image, the eyepiece view)
+  // is the explainer's surprise in one frame and spans the card wider.
+  'sniper-rifle': { step: 4, frac: 0.3 },
+  // step 1 is the sealed box in the right third with an empty left. Step 8
+  // mid-show (box below, shells climbing, two bursts open) fills the card and
+  // is what the box is for.
+  'skyshot-cake': { step: 8, frac: 0.5 },
+  // step 1 is a small closed printer in the right third with an empty left.
+  // Step 2's cutaway (the whole S-shaped paper path traced in red past the
+  // drum and fuser) is the explainer in one frame and fills the card wider.
+  'laser-printer': { step: 2, frac: 0.3 },
+  // step 1 is the sealed egg on its wall panel in the right third, with an
+  // empty left on the panel-less card (and step 2's cutaway sits there too).
+  // Step 3 — the glowing hairpin element with warm water rising off it inside
+  // the cut tank — fills the card and is the heat source the page is about.
+  'instant-geyser': { step: 3, frac: 0.3 },
+  // step 1 is a long, thin stick in the right half with an empty left. Step 6
+  // at 60% (tip in the 39 °C dish, beep rings, the magnified screen holding
+  // 38.9, the curve flattening on the graph) is the payoff in one frame.
+  'digital-thermometer': { step: 6, frac: 0.6 },
+  // step 1 is the sealed package in the right third with an empty left. Step 3
+  // (silicon ghosted, the whole floorplan lit: CPU, GPU, both 16-core Neural
+  // Engines, memory beside it) fills the card and is the explainer in one frame.
+  'apple-m6-chip': { step: 3, frac: 0.3 },
+  // every step is the same frontal lineup in the right two thirds, so the left
+  // is empty on any of them; step 5 (both cut open and filled, the deep column
+  // beside the shallow puddle) is the explainer's whole point in one frame.
+  'front-vs-top-load': { step: 5, frac: 0.3 },
+  // same frontal-lineup empty left as above; step 4 (mirror-paired pistons on
+  // the inline beside the rocking V6 and its arrows) is the whole argument.
+  'inline6-vs-v6': { step: 4, frac: 0.3 },
+  // same frontal-lineup empty left again; step 5 (both machines cut open, the
+  // two enlarged fry cross-sections floating above: hot-through and wet vs a
+  // browned crust round a cool core) is the whole comparison in one frame.
+  'microwave-vs-air-fryer': { step: 5, frac: 0.3 },
+  // step 1 is a thin rocket on a long stick in a bottle — a hairline on the
+  // card. Step 7 at 30% (the head split open, a full shell of coloured stars
+  // around the falling motor) is the payoff and fills the card.
+  'skyshot-rocket': { step: 7, frac: 0.3 },
+  // step 1 is a small pile + bulb in the right two-thirds with an empty left
+  // on the panel-less card. Step 11 (the bulb glowing inside its fan of heat
+  // waves, worker warming their hands) fills the card and is the payoff.
+  'light-bulb': { step: 11, frac: 0.3 },
+  // step 1 is the sealed engine + radiator in the right two-thirds with an
+  // empty left. Step 2 (the window into the block: cylinders standing in their
+  // coolant jacket, packets warming as they pass) is the page's idea in one
+  // frame and fills the card.
+  'engine-cooling': { step: 2, frac: 0.3 },
+  // step 1 is an upright phone in the right third with an empty left. Step 3
+  // (the magnified panel with light fanning out of every wide subpixel) spans
+  // the card and is the "inside the pixels" surprise the page is about.
+  'privacy-display': { step: 3, frac: 0.3 },
+  // step 1 is the sealed iron in the right half with an empty left on the
+  // panel-less card. Step 3 (shell ghosted, the glowing U element cast into the
+  // soleplate with heat waves rolling through it) spans the card wider.
+  'clothes-iron': { step: 3, frac: 0.3 },
+  // step 1 is the sealed goggle in the right third with an empty left. Step 2
+  // (one barrel cut open, blue photons in from the car, green stream out to the
+  // glowing night-vision view) spans the card and is the whole idea at a glance.
+  'night-vision-goggles': { step: 2, frac: 0.3 },
+  // step 1 is a long thin ship in the right third of a slab of sea — dead
+  // space on a panel-less card. Step 7 at 30% is the explainer's idea in one
+  // frame: the heeled midship section, B slid to the low side, G above it.
+  'boat-buoyancy': { step: 7, frac: 0.3 },
+  // step 1 is a long thin launcher in the right third with an empty left.
+  // Step 4 at 60% (the grenade in flight, fins open, the ring of rocket
+  // nozzles lit just behind the warhead) is the "rocket waits" idea in one frame.
+  'rpg-launcher': { step: 4, frac: 0.6 },
+  // step 1 is a small seabed slab in the right third, pulled back to clear the
+  // hero copy. Step 2's stepped cable cutaway (armour down to the glowing
+  // fibre pairs) is the whole explainer in one frame.
+  'fiber-optics': { step: 2, frac: 0.3 },
+  // step 1 is the orange recorder in the right third with an empty left. Step
+  // 5 (cover off: the expendable boards, the one cable up into the orange
+  // armoured memory unit) fills the card and shows what is worth saving.
+  'flight-recorder': { step: 5, frac: 0.3 },
+  // step 1 is a small helicopter in the right third with an empty left. Step 5
+  // (the amber tip-path ring tipped high over the tail, lift arrows round the
+  // disc) is the explainer's idea in one frame and fills the card wider.
+  helicopter: { step: 5, frac: 0.6 },
+  // step 1 is a small phone lying in the right third with dead space around
+  // it. Step 3 at 60% is the sliding fold: the layered U with its ends fanned
+  // like book pages, the one image the explainer is about.
+  'folding-phone-screen': { step: 3, frac: 0.6 },
   // step 1 is a small globe in the right third, mostly Pacific from the plate's
   // phase. Step 7 in August fills the card with the subcontinent: green India,
   // the rain belt over it and the monsoon winds streaming in.
@@ -47,6 +149,14 @@ const OVERRIDES = {
   // mostly dead space on a card. Step 5's nozzle-tip macro (glowing bead,
   // stacked bead cross-sections) spans the card and is the explainer's image.
   '3d-printer': { step: 5, frac: 0.3 },
+  // step 1 is the whole bench pushed into the right third with dead space to
+  // its left. Step 4 at peak flow fills the card with the explainer's idea:
+  // the columns stepped down to the throat, the Δh bracket at its widest.
+  'fluid-mechanics': { step: 4, frac: 0.5 },
+  // step 1 is a slim camera in the right third over a slab of plinth — dead
+  // space on a card. Step 3 is the explainer's idea in one frame: lens A's
+  // cyan half-world and lens B's pink one meeting at the white stitch ring.
+  '360-camera': { step: 3, frac: 0.3 },
   // step 1 is two small sealed chips pushed into the right third: on a card it
   // reads as a pair of grey squares in dead space. Step 5 at 30% is the image
   // this explainer is about: eight ARM decoders lit at once beside the x86
@@ -56,6 +166,18 @@ const OVERRIDES = {
   // own the card. Step 2 at 60% is the explainer's idea in one frame: the
   // open node with all 80 weight sheets risen over its 8 GPUs.
   llm: { step: 2, frac: 0.6 },
+  // step 1 is a small cart and tank pushed into the right half — dead space on
+  // a card. Step 2 at 30% is the R peak: the heart's dipole swung fully out,
+  // its field rings filling the salt-water tank and lighting the pads.
+  'ecg-machine': { step: 2, frac: 0.3 },
+  // step 1 is two small documents and a dark box in the right third — dead
+  // space on a panel-less card. Step 7 at 60% is the whole chain of trust in
+  // one frame: three cards, the 169-root grid with its match lit, the phone.
+  'digital-signatures': { step: 7, frac: 0.6 },
+  // step 1 is a solid grey block in the right third — the timing cover's flat
+  // face owns the card. Step 2 at 30% is the cutaway that IS the explainer:
+  // both banks of three in their V, coloured charges, all on one crank.
+  'v6-engine': { step: 2, frac: 0.3 },
   // step 1 is a sealed grey console in the right third — a featureless box on
   // a panel-less card. Step 4's meaning space (clusters + king/queen arrows)
   // is the explainer's image and stays inside the card.
@@ -263,7 +385,7 @@ for (const id of ids) {
 
     // clean plate: no page chrome, no CSS2D callouts
     await page.addStyleTag({
-      content: `.player-hero,.steps,.rail,.back-link,.scroll-hint,.callout{display:none!important}
+      content: `.player-hero,.steps,.rail,.back-link,.scroll-hint,.callout,[data-plate-hide]{display:none!important}
                 body{overflow:hidden}`,
     });
 

@@ -525,3 +525,114 @@ export function smudgeMap() {
     }
   });
 }
+
+// Moulded stock / grip finish laid out in a SHAPE's own coordinates, for an
+// ExtrudeGeometry body (rifle stock, pistol frame, tool handle). Extrude cap
+// faces carry UVs equal to the shape's (x, y), so `bounds` [x0, y0, x1, y1]
+// maps that box onto the texture (repeat/offset are set here) and every panel
+// polygon lands exactly where it was drawn. Returns { map, normalMap }:
+//  - map: a white base with a faint darker speckle (sprayed "web" finish) and
+//    the panels in `panelTone` (multiplies material.color — keep the colour on
+//    the material, the map only modulates it)
+//  - normalMap: moulded stipple dots inside each panel plus a raised lip round
+//    it; flat everywhere else.
+// Side walls/bevels of an extrude sample far outside the box and CLAMP to the
+// texture's edge rows, which are left plain on purpose.
+// [validated — sniper-rifle polish (2026-11-06)]
+export function panelFinishMaps({
+  key = 'panel-finish',
+  bounds,
+  panels = [],
+  pxPerUnit = 700,
+  dot = 0.0085,
+  panelTone = 0.62,
+  speckle = 0.07,
+} = {}) {
+  if (cache.has(key)) return cache.get(key);
+  const [x0, y0, x1, y1] = bounds;
+  const w = Math.round((x1 - x0) * pxPerUnit);
+  const h = Math.round((y1 - y0) * pxPerUnit);
+  const toPx = ([x, y]) => [(x - x0) * pxPerUnit, (y1 - y) * pxPerUnit];
+  const tracePanel = (ctx, poly) => {
+    ctx.beginPath();
+    poly.forEach((p, i) => (i ? ctx.lineTo(...toPx(p)) : ctx.moveTo(...toPx(p))));
+    ctx.closePath();
+  };
+  // seeded so the finish is identical every load (plates, review shots)
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const edge = 3; // px of plain border: what clamped side walls sample
+
+  const col = document.createElement('canvas');
+  col.width = w;
+  col.height = h;
+  const c = col.getContext('2d');
+  c.fillStyle = '#ffffff';
+  c.fillRect(0, 0, w, h);
+  for (let i = 0; i < w * h * 0.004; i++) {
+    const x = edge + rnd() * (w - 2 * edge);
+    const y = edge + rnd() * (h - 2 * edge);
+    c.fillStyle = `rgba(40,34,26,${speckle * (0.5 + rnd())})`;
+    c.beginPath();
+    c.arc(x, y, 0.6 + rnd() * 1.4, 0, Math.PI * 2);
+    c.fill();
+  }
+  const tone = Math.round(255 * panelTone);
+  const hgt = document.createElement('canvas');
+  hgt.width = w;
+  hgt.height = h;
+  const g = hgt.getContext('2d');
+  g.fillStyle = '#808080';
+  g.fillRect(0, 0, w, h);
+  const r = dot * pxPerUnit;
+  for (const poly of panels) {
+    tracePanel(c, poly);
+    c.fillStyle = `rgb(${tone},${tone},${tone})`;
+    c.fill();
+    // raised lip: a bright ring in the height field, drawn before the dots
+    tracePanel(g, poly);
+    g.lineWidth = r * 0.9;
+    g.strokeStyle = '#b8b8b8';
+    g.stroke();
+    g.save();
+    tracePanel(g, poly);
+    g.clip();
+    const xs = poly.map((p) => toPx(p)[0]);
+    const ys = poly.map((p) => toPx(p)[1]);
+    const step = r * 2.3;
+    for (let y = Math.min(...ys); y < Math.max(...ys); y += step) {
+      for (let x = Math.min(...xs); x < Math.max(...xs); x += step) {
+        const cx = x + (rnd() - 0.5) * step * 0.6;
+        const cy = y + (rnd() - 0.5) * step * 0.6;
+        const rr = r * (0.75 + rnd() * 0.4);
+        const grad = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
+        grad.addColorStop(0, '#e6e6e6');
+        grad.addColorStop(0.7, '#9a9a9a');
+        grad.addColorStop(1, 'rgba(128,128,128,0)');
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(cx, cy, rr, 0, Math.PI * 2);
+        g.fill();
+        // matching tonal speck so the stipple also reads in the colour map
+        c.fillStyle = `rgba(255,255,255,0.05)`;
+        c.beginPath();
+        c.arc(cx - rr * 0.25, cy - rr * 0.25, rr * 0.5, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    g.restore();
+  }
+  const setUp = (tex) => {
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(1 / (x1 - x0), 1 / (y1 - y0));
+    tex.offset.set(-x0 / (x1 - x0), -y0 / (y1 - y0));
+    tex.anisotropy = 8;
+    return tex;
+  };
+  const map = setUp(new THREE.CanvasTexture(col));
+  map.colorSpace = THREE.SRGBColorSpace;
+  const normalMap = setUp(new THREE.CanvasTexture(heightToNormal(hgt, 2.4)));
+  const out = { map, normalMap };
+  cache.set(key, out);
+  return out;
+}

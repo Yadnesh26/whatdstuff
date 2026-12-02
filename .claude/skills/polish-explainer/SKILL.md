@@ -149,6 +149,10 @@ Nothing real has a sharp edge; bevels catching light are the single biggest
   surface whose BRIGHT FACE fills a macro frame (case band, flat spiral), not
   merely a ring that is on-screen at macro distance — a slim ring seen edge-on
   is safe. Still re-run the scan; it is cheap.
+  CONFIRMED (2026-10-27, airplane-flight turbofan intake lips):
+  `anisoSteel(0xd5dade, 0)` at roughness 0.55 on a lathed lip ring seen face-on
+  by the engine close-up step: clipped px unchanged. A slim curved ring is safe
+  even face-on.
   FAILURE (2026-10-20, llm rack ears + handles): `anisoSteel(color, PI/2)` on
   two slim flat rack ears (0.13 × 0.64 beveled boxes) and their tube handles
   took a scene sitting at 0 clipped px to 145-355 px on EVERY step that shows
@@ -158,6 +162,15 @@ Nothing real has a sharp edge; bevels catching light are the single biggest
   the dslr bezel survived because its ring is curved and mostly seen edge-on.
   Reverted to plain `brushedSteel`. Before applying to a flat part, check
   whether it faces the key light.
+  FAILURE — taste, not clipping (2026-11-05, instant-geyser braided supply
+  hoses): `anisoSteel(0xa7adb5, PI/2)` at roughness 0.6, then a darker
+  `0x80878f` at 0.42. Clipping stayed fine (worst 7 px), but on a SLIM,
+  TIGHTLY BENT `TubeGeometry` (r 0.024, an S-bend into the wall) the stretched
+  highlight broke into blotchy facets along the bends and the hose read as
+  washed-out white plastic, not steel — the AC's long straight refrigerant runs
+  don't have that curvature. Reverted to plain `brushedSteel` roughness 0.62.
+  Anisotropy wants long, gently curved tube runs; skip it on short hoses with
+  tight bends.
 - **Clearcoat** [VALIDATED]: already in `materials.paintedMetal` (clearcoat 1,
   clearcoatRoughness 0.14). Use for painted housings, glossy plastic, lacquer.
 - **Matte polymer** [VALIDATED — semi-auto-pistol (2026-07-18)]:
@@ -180,6 +193,9 @@ Nothing real has a sharp edge; bevels catching light are the single biggest
   born-in-a-computer tells on any consumer product.
   CONFIRMED a fourth time (2026-10-20, llm: cover glass over a server's front
   status display, the website recipe verbatim) at 0 clipped px.
+  CONFIRMED a fifth time (2026-11-06, sniper-rifle: hard-anodised scope tube,
+  clearcoat 0.25 -> 0.45, clearcoatRoughness 0.24) at an unchanged 2 clipped px
+  on a dark, low-metal tube that fills the closest step. Subtle, as intended.
   CONFIRMED a third time (2026-08-27, website: laptop lid/palm rest, trackpad,
   and screen cover glass) — still zero change in clipped px, and the cheapest
   credibility win in that whole pass. Two notes. (a) On a bare aluminium shell
@@ -228,6 +244,11 @@ Nothing real has a sharp edge; bevels catching light are the single biggest
     render through it. Check every step camera that looks through the glass.
   - `dispersion` (rainbow edges) only reads on thick glass; skip for thin
     crystals.
+  DECLINED (2026-11-06, sniper-rifle scope objective) without trying it: check
+  first whether ANY step camera sees the glass face-on. A rifle scope's lenses
+  sit at the ends of a tube that every step views from the side, and the
+  cutaway steps already swap them to plain transparent glass so the traced
+  rays show. A transmission pass that buys a grazing sliver is not worth it.
 - **Iridescence** [VALIDATED — mechanical-watch (2026-07-30), same crystal;
   again on dslr-camera lens elements (2026-08-05) at `iridescence: 0.28`, where
   a camera's multi-coating sits — a lens coating is genuinely louder than a
@@ -271,6 +292,23 @@ slice into the ground plane and render as hard horizontal bands with stepped
 edges (reviewer-flagged on the hero frame). Horizontal planes with the same
 soft radial texture, random Y rotation, sitting 5-15 cm above the floor, read as
 pooled fog and can never intersect it.
+
+**Moulded grip panels on an extruded body** [VALIDATED — sniper-rifle
+(2026-11-06)]: `textures.panelFinishMaps({ key, bounds, panels })`. A one-piece
+extruded stock read as a flat tan cut-out. Stippled panels where the hands go
+(pistol grip, fore-end strip), in a darker tone with a raised lip, plus a faint
+sprayed speckle, turned it into a moulded part — the reviewer's "one flat
+colour" note. Zero frame or clipped-px change. Extrude cap UVs ARE the shape's
+(x, y), so panels are drawn in the same coordinates as the profile. Two traps:
+(a) a box/lathe part sharing the material samples the panels through its own
+0..1 UVs — give it a separate material (the cheek riser here); (b) when the
+body GHOSTS for an x-ray step, the near- and far-face panels overlap into
+noise beside the internals — null the map/normalMap while ghosted.
+**A shadow under a lifted/enlarged subject** (same pass): when a part is
+lifted off its model and enlarged in mid-air over a bare floor, its shadow
+there reads as a dirty smear, not grounding (reviewer-flagged). Turn
+castShadow off for the lifted state only; it also dropped ~25 draw calls from
+those steps (the shadow pass).
 
 **Architectural concrete** [VALIDATED — nuclear-power-plant (2026-09-12)]:
 `textures.concreteAlbedoMap()`. A power-station scene is mostly two enormous
@@ -415,7 +453,11 @@ edges).
   exactly flush with the cell face, flipping with a ~1e-7 rad tilt (rails made
   proud of the face: 0.0987 -> 0.0035); (2) per-instance highlight colours keyed
   by instance index, which jump when the field shifts one slot at the wrap —
-  gate the tint by the same fade window as the overlay it belongs to. Add a
+  gate the tint by the same fade window as the overlay it belongs to
+  (airplane-flight, 2026-10-27, same family: an exhaust swirl ANGLE keyed by
+  instance index read wrap 1.98 vs motion 0.88; keying it to the integer slot
+  fixed the wrap but made particles hop at every slot boundary; keying it to
+  the CONTINUOUS age, slot + phase, fixed both — wrap 0.01). Add a
   third grab — seek away to 0.5 and back to ~0 — to tell drift/hysteresis from
   a true wrap seam; and print a bbox of differing pixels, which localised both.
   A seam that IS the content (an instant electronic beam handoff) will read
@@ -429,6 +471,13 @@ edges).
   the wrap delta against the SAME-span motion delta mid-lap (seek 0.4995 vs
   0.5005): equal means motion, larger means a seam. Fast streak/particle steps
   legitimately read 0.3-0.8 on the wrap.
+- **An arrow pointing away from the camera is a pin** [found — sniper-rifle
+  (2026-11-06)]: a 3D shaft + cone aimed along the view direction (a crosswind
+  blowing into the scene) foreshortens into a stick with a knob. Lay it FLAT on
+  the floor as a ShapeGeometry silhouette instead: a flat arrowhead keeps its
+  shape even heavily foreshortened. Size it for the step camera's px-per-unit,
+  not by eye in the model (0.56 u was ~20 px from a 9.5 u camera; 0.7 u with a
+  0.3 u head reads).
 - **Camera moves with intent**: push in by dollying the camera, never by
   animating FOV; track parallel to a flow being explained (fluid path, sliding
   piston) so the viewer reads the spatial route; put the point of interest on a
