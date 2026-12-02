@@ -258,7 +258,14 @@ async function readSteps(id) {
 
 // --- registry, read without importing anything Vite-only ------------------
 const explainerIds = readdirSync(EXPLAINERS_DIR, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && existsSync(join(EXPLAINERS_DIR, d.name, 'meta.js')))
+  // index.js too: a meta-only folder is a planned explainer, not a page (the
+  // app's registry skips it the same way). Without this the build crashes.
+  .filter(
+    (d) =>
+      d.isDirectory() &&
+      existsSync(join(EXPLAINERS_DIR, d.name, 'meta.js')) &&
+      existsSync(join(EXPLAINERS_DIR, d.name, 'index.js')),
+  )
   .map((d) => d.name)
   .sort();
 

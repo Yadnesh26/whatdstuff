@@ -332,6 +332,10 @@ const OVERRIDES = {
   // could be any bottle. Step 2 at 10% is the cut-in-half pump mid-press: spring,
   // both balls, soap running up the stem and the dose swelling on the nozzle.
   'soap-dispenser': { step: 2, frac: 0.1 },
+  // step 1 is the finished byte bar, small and hard right on an empty card.
+  // Step 5 at 60% is the pipeline itself: source code, grammar tree and the
+  // flattened instruction list side by side across the whole card.
+  'code-compiler': { step: 5, frac: 0.6 },
 };
 
 mkdirSync(OUT, { recursive: true });

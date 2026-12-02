@@ -6,14 +6,18 @@
 const metaModules = import.meta.glob('../explainers/*/meta.js', { eager: true });
 const loaders = import.meta.glob('../explainers/*/index.js');
 
-const metas = Object.values(metaModules)
-  .map((m) => m.default)
-  .sort((a, b) => a.title.localeCompare(b.title));
-const metaById = new Map(metas.map((m) => [m.id, m]));
-
 const loaderById = new Map(
   Object.entries(loaders).map(([path, load]) => [path.split('/').at(-2), load]),
 );
+
+// A folder with only meta.js (a planned explainer whose index.js isn't built
+// yet) is not listed — its card would open onto nothing. Keep in sync with
+// scripts/prerender.mjs's explainerIds filter.
+const metas = Object.values(metaModules)
+  .map((m) => m.default)
+  .filter((m) => loaderById.has(m.id))
+  .sort((a, b) => a.title.localeCompare(b.title));
+const metaById = new Map(metas.map((m) => [m.id, m]));
 
 const defs = new Map();
 
